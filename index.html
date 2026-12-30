@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Back to School Gifts & Vouchers</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box;font-family:Arial,sans-serif}
+body{margin:0;background:linear-gradient(135deg,#8a6508,#d4af37,#fff2b2,#b8860b);min-height:100vh;color:#3a2a00;overflow-x:hidden}
+.flower{position:fixed;top:-40px;font-size:28px;animation:fall linear forwards;z-index:1;pointer-events:none}
+@keyframes fall{to{transform:translateY(110vh) rotate(360deg);opacity:.2}}
+.wrap{max-width:900px;margin:auto;padding:20px;position:relative;z-index:2}
+.card{background:rgba(255,255,255,.92);border-radius:20px;padding:22px;margin:18px 0;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+h1{text-align:center;color:#5c4300}
+input{width:100%;padding:13px;margin:7px 0;border:1px solid #d4af37;border-radius:10px}
+button{width:100%;padding:13px;margin:7px 0;border:0;border-radius:10px;background:#b8860b;color:white;font-weight:bold;cursor:pointer}
+button.secondary{background:#fff;color:#8a6508;border:2px solid #b8860b}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:15px}
+.gift{background:#fff8dc;border:2px solid #d4af37;border-radius:16px;padding:18px;text-align:center}
+.emoji{font-size:48px}.price{font-size:20px;font-weight:bold}
+.hidden{display:none}.msg{text-align:center;font-weight:bold}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>🌸 Back to School Gifts & Vouchers 🎒</h1>
+<p class="msg">Welcome! Choose a voucher, see the price clearly, then complete payment to receive your voucher code.</p>
+
+<div class="card" id="authCard">
+<h2>Register</h2>
+<input id="fullName" placeholder="Full name">
+<input id="phone" placeholder="Phone e.g. 0712345678">
+<input id="email" placeholder="Email">
+<input id="idNumber" placeholder="ID number (for collection verification)">
+<input id="password" type="password" placeholder="Create password">
+<button onclick="register()">Create Account</button>
+<hr>
+<h2>Login</h2>
+<input id="loginEmail" placeholder="Email">
+<input id="loginPassword" type="password" placeholder="Password">
+<button class="secondary" onclick="login()">Login</button>
+<p class="msg" id="authMsg"></p>
+</div>
+
+<div class="card hidden" id="giftCard">
+<h2>Choose Your Gift Voucher</h2>
+<p id="userInfo"></p>
+<div class="grid" id="gifts"></div>
+<p class="msg" id="giftMsg"></p>
+<button class="secondary" onclick="logout()">Logout</button>
+</div>
+</div>
+
+<script src="supabase.js"></script>
+<script>
+let currentUser=null;
+for(let i=0;i<40;i++){
+  let f=document.createElement('div');f.className='flower';
+  f.textContent=['🌸','🌺','🌼','🌷','💐'][i%5];
+  f.style.left=Math.random()*100+'vw';
+  f.style.animationDuration=(4+Math.random()*5)+'s';
+  f.style.animationDelay=(Math.random()*2)+'s';
+  document.body.appendChild(f);
+}
+async function register(){
+  const email=document.getElementById('email').value.trim();
+  const password=document.getElementById('password').value;
+  const {data,error}=await supabaseClient.auth.signUp({email,password});
+  if(error){authMsg.textContent=error.message;return;}
+  if(data.user){
+    await supabaseClient.from('profiles').insert({
+      id:data.user.id,
+      full_name:fullName.value,
+      phone:phone.value,
+      email:email,
+      id_number:idNumber.value
+    });
+  }
+  authMsg.textContent='Account created. Now login.';
+}
+async function login(){
+  const {data,error}=await supabaseClient.auth.signInWithPassword({
+    email:loginEmail.value.trim(),password:loginPassword.value
+  });
+  if(error){authMsg.textContent=error.message;return;}
+  currentUser=data.user;showGifts();
+}
+async function showGifts(){
+  authCard.classList.add('hidden');giftCard.classList.remove('hidden');
+  userInfo.textContent='Logged in as '+currentUser.email;
+  const {data,error}=await supabaseClient.from('gifts').select('*').eq('is_active',true);
+  if(error){giftMsg.textContent=error.message;return;}
+  gifts.innerHTML=data.map(g=>`
+    <div class="gift">
+      <div class="emoji">${g.emoji||'🎁'}</div>
+      <h3>${g.name}</h3><p>${g.description||''}</p>
+      <p>Voucher value: KSh ${g.voucher_value}</p>
+      <p class="price">You pay: KSh ${g.price}</p>
+      <p>Stock: ${g.stock}</p>
+      <button onclick="chooseGift(${g.id},'${g.name}',${g.price})">Choose This Voucher</button>
+    </div>`).join('');
+}
+async function chooseGift(id,name,price){
+  const {error}=await supabaseClient.from('claims').insert({
+    user_id:currentUser.id,gift_id:id,gift_name:name,
+    amount_paid:0,payment_status:'pending',status:'awaiting_payment'
+  });
+  giftMsg.textContent=error?error.message:
+    `Selected ${name}. Price KSh ${price}. Payment/STK step coming next, voucher issued after payment confirmation.`;
+}
+async function logout(){await supabaseClient.auth.signOut();location.reload();}
+</script>
+</body>
+</html>
